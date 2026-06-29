@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Image-Based RHEL Deployment Lifecycle</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Red Hat Display", "Segoe UI", system-ui, sans-serif;
+    background: #ffffff; color: #151515; overflow: hidden;
+  }
+
+  .slide {
+    width: 100vw; height: 100vh;
+    display: none; flex-direction: column; justify-content: center;
+    align-items: stretch; text-align: left;
+    padding: 6vh 7vw;
+    position: relative;
+  }
+  .slide.active { display: flex; }
+  .slide::after {
+    content: attr(data-footer);
+    position: absolute; bottom: 3vh; left: 7vw; right: 7vw;
+    font-size: 1.05vw; color: #888; border-top: 1px solid #d5d5d5; padding-top: 1vh;
+    text-align: right;
+  }
+
+  /* Red Hat brandmark */
+  .brandmark {
+    position: fixed; bottom: 2.1vh; left: 7vw; z-index: 60;
+    display: flex; align-items: center; gap: 0.9vw;
+  }
+  .brandmark .rh { height: 2.7vh; width: auto; display: block; }
+  .brandmark .plus { color: #ee0000; font-weight: 800; font-size: 2.4vh; line-height: 1; }
+  .brandmark .title { font-weight: 800; font-size: 2vh; color: #151515; letter-spacing: -0.01em; }
+  body.present .brandmark { display: none; }
+
+  h1 { font-size: 4.4vw; font-weight: 800; color: #151515; margin-bottom: 3vh; line-height: 1.08; }
+  h1 span { color: #ee0000; }
+  h2 { font-size: 3vw; font-weight: 800; color: #151515; margin-bottom: 2.5vh; line-height: 1.15; }
+  h2 span { color: #ee0000; }
+  h3 { font-size: 1.7vw; font-weight: 700; color: #ee0000; margin-bottom: 1.5vh; text-transform: uppercase; letter-spacing: 0.05em; }
+
+  .subtitle { font-size: 1.9vw; color: #444; margin-bottom: 3vh; }
+  p { font-size: 1.9vw; color: #2b2b2b; line-height: 1.55; margin-bottom: 2vh; }
+  .accent { color: #ee0000; font-weight: 700; }
+  .muted { color: #777; }
+  code { font-family: "Red Hat Mono", monospace; color: #ee0000; background: #f3f3f3; padding: 0.1em 0.4em; border-radius: 3px; }
+
+  ul { list-style: none; margin: 0; padding: 0; }
+  ul li { font-size: 1.85vw; color: #2b2b2b; padding: 1vh 0; padding-left: 2.2vw; position: relative; line-height: 1.4; }
+  ul li::before { content: ""; position: absolute; left: 0; top: 1.7vh; width: 0.8vw; height: 0.8vw; background: #ee0000; border-radius: 50%; }
+
+  /* Timeline flow */
+  .timeline { display: flex; align-items: stretch; gap: 1vw; margin-top: 2vh; }
+  .timeline-step { flex: 1; background: #fbfbfb; border: 1px solid #d5d5d5; border-radius: 10px; padding: 2.2vh 1.6vw; display: flex; flex-direction: column; }
+  .timeline-step .icon { width: 3.2vw; height: 3.2vw; margin-bottom: 1.2vh; display: flex; align-items: center; justify-content: center; }
+  .timeline-step .icon svg { width: 100%; height: 100%; display: block; }
+  .timeline-step .step-title { font-size: 1.4vw; font-weight: 800; color: #151515; margin-bottom: 0.6vh; }
+  .timeline-step .step-verb { font-size: 1.2vw; font-weight: 700; color: #ee0000; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 1vh; }
+  .timeline-step p { font-size: 1.15vw; color: #444; line-height: 1.4; margin: 0; }
+  .timeline-arrow { display: flex; align-items: center; font-size: 3vw; color: #ee0000; font-weight: 700; }
+
+  /* Full-lifecycle flow (slide 4) */
+  .flow { display: flex; align-items: stretch; gap: 0.8vw; margin-top: 2.5vh; }
+  .flow-step { flex: 1; background: #fbfbfb; border: 1px solid #d5d5d5; border-radius: 10px; padding: 2.2vh 1.1vw; display: flex; flex-direction: column; }
+  .flow-step .step-name { font-size: 1.3vw; font-weight: 800; color: #ee0000; margin-bottom: 1vh; }
+  .flow-step p { font-size: 1.05vw; color: #444; line-height: 1.4; margin: 0; }
+  .flow-arrow { display: flex; align-items: center; font-size: 2.2vw; color: #ee0000; font-weight: 700; }
+
+  /* Architecture diagram */
+  .arch { display: flex; align-items: stretch; gap: 1vw; margin-top: 2vh; }
+  .arch-seg { flex: 1; border: 2px solid #d5d5d5; border-radius: 12px; padding: 2.5vh 2vw; }
+  .arch-seg.create { background: #f3f8ff; border-color: #3c8ff7; }
+  .arch-seg.deploy { background: #fbfbfb; }
+  .arch-seg.operate { background: #fff8e6; border-color: #f0ab00; }
+  .arch-seg .seg-head { font-size: 1.3vw; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 1.6vh; }
+  .arch-node { background: #fff; border: 1px solid #d5d5d5; border-radius: 8px; padding: 1.4vh 1.2vw; margin-bottom: 1.2vh; font-size: 1.25vw; }
+  .arch-node strong { color: #ee0000; }
+
+  /* Takeaway box */
+  .takeaway {
+    background: #f3f3f3; border-left: 5px solid #ee0000;
+    padding: 2vh 2.5vw; margin-top: 3vh; font-size: 1.7vw; color: #151515; line-height: 1.5;
+  }
+  .takeaway strong { color: #ee0000; }
+
+  .notes { display: none; }
+  .show-notes .notes {
+    display: block; position: fixed; bottom: 0; left: 0; right: 0;
+    background: #151515; border-top: 3px solid #ee0000;
+    padding: 1.5vh 4vw; font-size: 1.4vw; color: #ddd; max-height: 24vh; overflow-y: auto;
+    font-family: "Red Hat Text", sans-serif; line-height: 1.55; z-index: 40;
+  }
+  .notes .say { color: #fff; font-weight: 700; }
+  .notes .do { color: #f0ab00; font-family: "Red Hat Mono", monospace; font-size: 1.2vw; }
+  .notes .cue { color: #9aa; font-style: italic; }
+
+  /* Presenter view */
+  body.present { overflow: hidden; background: #0d0d0d; }
+  body.present .slide { display: none !important; }
+  body.present .progress, body.present .slide-num { display: none; }
+  .pv { position: fixed; inset: 0; display: flex; flex-direction: column;
+        font-family: "Red Hat Text", system-ui, sans-serif; color: #eee; }
+  .pv-bar { display: flex; justify-content: space-between; align-items: center;
+            padding: 1.2vh 2vw; background: #151515; border-bottom: 2px solid #ee0000; }
+  .pv-title { font-weight: 800; letter-spacing: .04em; color: #fff; font-size: 1.4vw; }
+  .pv-meta { font-family: "Red Hat Mono", monospace; color: #f0ab00; font-size: 1.4vw; }
+  .pv-main { flex: 1; display: grid; grid-template-columns: 30% 1fr; gap: 1.2vw;
+             padding: 1.1vw; min-height: 0; }
+  .pv-queue, .pv-notes { display: flex; flex-direction: column; min-height: 0;
+             background: #141414; border: 1px solid #333; border-radius: 8px;
+             padding: 1.4vh 1.1vw; }
+  .pv-label { font-size: 0.95vw; font-weight: 800; letter-spacing: .14em;
+              color: #888; margin-bottom: .8vh; flex: 0 0 auto; }
+  #pvList { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 0; }
+  .pv-item { display: flex; gap: .8vw; align-items: baseline; padding: 1.1vh .7vw;
+             border-radius: 6px; cursor: pointer; color: #b8b8b8; border-left: 3px solid transparent; }
+  .pv-item:hover { background: #1e1e1e; }
+  .pv-item.active { background: #2a0808; color: #fff; border-left-color: #ee0000; }
+  .pv-i-num { color: #ee0000; font-weight: 800; font-family: "Red Hat Mono", monospace;
+              font-size: 1.2vw; min-width: 1.8vw; }
+  .pv-i-title { font-size: 1.25vw; font-weight: 600; line-height: 1.25; }
+  #pvNotes { overflow-y: auto; flex: 1; min-height: 0; font-size: 1.85vw; line-height: 1.6; color: #e6e6e6; }
+  #pvNotes .say { color: #fff; font-weight: 700; }
+  #pvNotes .do { color: #f0ab00; font-family: "Red Hat Mono", monospace; }
+  #pvNotes .cue { color: #9aa; font-style: italic; }
+
+  .progress { position: fixed; bottom: 0; left: 0; height: 4px; background: #ee0000; transition: width 0.3s ease; z-index: 100; }
+  .slide-num { position: fixed; bottom: 3.3vh; right: 3vw; font-size: 1vw; color: #aaa; z-index: 100; }
+
+  /* PDF export: every slide on its own landscape page */
+  @media print {
+    @page { size: 1280px 720px; margin: 0; }
+    html, body { width: 1280px; height: auto; overflow: visible; background: #fff; }
+    .slide { display: flex !important; width: 1280px; height: 720px; }
+    .slide:not(:first-of-type) { page-break-before: always; break-before: page; }
+    .brandmark { display: flex !important; position: absolute; }
+    .progress, .slide-num { display: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<!-- SLIDE 1: Cover -->
+<div class="slide active" data-footer="Image-based deployment lifecycle">
+  <h3>From image composition to production</h3>
+  <h1>The image-based<br><span>RHEL deployment lifecycle</span></h1>
+  <p class="subtitle">Composing, customizing, deploying, and operating — with <span class="accent">Red Hat Satellite</span> and <span class="accent">Red Hat Ansible</span> in the loop.</p>
+  <p class="muted" style="font-size:1.3vw; margin-top:3vh;">Red Hat Enterprise Linux · Red Hat Satellite · Red Hat Ansible Automation Platform</p>
+  <div class="notes"><span class="say">"This deck answers the question Kyle sent: 'the lifecycle of image-based RHEL deployments, from composing the image on Satellite to deployment, with Ansible as a bonus.' I'm showing the full lifecycle as a continuous loop: compose → customize → deploy → operate.</span><br><span class="cue">This is a general-purpose deck. It's not about a specific customer — it's about the pattern. The architecture and tools are standard RHEL/Satellite/Ansible, but I'm framing it as a repeatable lifecycle rather than a one-off.</span></div>
+</div>
+
+<!-- SLIDE 2: The lifecycle loop -->
+<div class="slide" data-footer="Lifecycle overview">
+  <h3>The four stages</h3>
+  <h2>Compose · Customize · Deploy · Operate</h2>
+  <div class="timeline">
+    <div class="timeline-step">
+      <span class="icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ee0000" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="M2 12l10 5 10-5"/><path d="M2 16l10 5 10-5"/></svg></span>
+      <div class="step-title">Compose</div>
+      <div class="step-verb">Build</div>
+      <p>Use Image Builder or Satellite to create base OS images — AMIs, qcow2, ISO, or Edge. Define packages, services, and configuration.</p>
+    </div>
+    <div class="timeline-arrow">→</div>
+    <div class="timeline-step">
+      <span class="icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ee0000" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="18" r="2"/></svg></span>
+      <div class="step-title">Customize</div>
+      <div class="step-verb">Configure</div>
+      <p>Add role-specific content via Kickstart, Ansible roles, or RHC. Harden with SCAP policies and SELinux profiles.</p>
+    </div>
+    <div class="timeline-arrow">→</div>
+    <div class="timeline-step">
+      <span class="icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ee0000" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/><path d="M12 16V3"/><path d="M7 8l5-5 5 5"/></svg></span>
+      <div class="step-title">Deploy</div>
+      <div class="step-verb">Ship</div>
+      <p>Distribute images via Satellite, PXE, cloud APIs, or direct download. Target bare metal, VMs, or cloud instances.</p>
+    </div>
+    <div class="timeline-arrow">→</div>
+    <div class="timeline-step">
+      <span class="icon"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#ee0000" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M3 21v-5h5"/></svg></span>
+      <div class="step-title">Operate</div>
+      <div class="step-verb">Run</div>
+      <p>Use Ansible for configuration management, compliance, and lifecycle updates. Track with Satellite for full observability.</p>
+    </div>
+  </div>
+  <div class="notes"><span class="cue">This is the core of the answer to Kyle's question. Four distinct stages that form a continuous loop. Each stage has a clear purpose and a clear tool. I'm not overcomplicating it — it's meant to be a clean overview that stands on its own.</span><br><span class="say">"You start with Image Builder or Satellite to create a base image. You customize it with Kickstart or Ansible roles. You deploy it to any target. And you operate it with a combination of Satellite for visibility and Ansible for orchestration." </span></div>
+</div>
+
+<!-- SLIDE 3: Compose & Customize deep dive -->
+<div class="slide" data-footer="Deeper look">
+  <h3>Deeper into compose &amp; customize</h3>
+  <h2>Build once, deploy everywhere</h2>
+  <div class="arch">
+    <div class="arch-seg create">
+      <div class="seg-head">Compose</div>
+      <div class="arch-node"><strong>Image Builder</strong> — define packages, services, users, and files</div>
+      <div class="arch-node"><strong>Satellite</strong> — curate content, manage lifecycle environments</div>
+      <div class="arch-node"><strong>Formats</strong> — AMI, qcow2, ISO, Edge (immutable)</div>
+    </div>
+    <div class="arch-seg deploy">
+      <div class="seg-head">Customize</div>
+      <div class="arch-node"><strong>Kickstart</strong> — pre-installation config</div>
+      <div class="arch-node"><strong>Ansible roles</strong> — post-deploy configuration</div>
+      <div class="arch-node"><strong>OpenSCAP / SELinux</strong> — security hardening</div>
+    </div>
+  </div>
+  <p style="font-size:1.55vw; margin-top:2.5vh;">The <span class="accent">golden image</span> approach means you can version your OS as code. Build a base image, apply your standard hardening, and roll it out consistently. When you need to upgrade, you build a new image and swap — no in-place risk.</p>
+  <div class="takeaway"><strong>Key point:</strong> Image Builder gives you a repeatable, scriptable build process. Satellite adds content curation and lifecycle staging. Ansible adds post-deployment configuration management. Together, they cover the full lifecycle.</div>
+  <div class="notes"><span class="say">"The key insight is that image-based deployment decouples the OS from the application layer. You can update your OS independently, using atomic image swaps. Ansible can still manage the host configuration after deployment." </span><br><span class="cue">This slide is about depth — I'm showing the mechanics, not just the high-level flow. The arch diagram shows how the tools fit together.</span></div>
+</div>
+
+<!-- SLIDE 4: The full lifecycle -->
+<div class="slide" data-footer="Full lifecycle">
+  <h3>The complete flow</h3>
+  <h2>From code to production in <span>repeatable steps</span></h2>
+  <div class="flow">
+    <div class="flow-step">
+      <div class="step-name">1. Define</div>
+      <p>Start with a RHEL base image. Add packages, services, and config through Image Builder or kickstart templates.</p>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step">
+      <div class="step-name">2. Build</div>
+      <p>Compose the image. Satellite can track this as a content stream — every build is versioned and testable.</p>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step">
+      <div class="step-name">3. Validate</div>
+      <p>Test against your baseline. Run OpenSCAP, check RPMs, verify SELinux and network config.</p>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step">
+      <div class="step-name">4. Deploy</div>
+      <p>Publish to Satellite, cloud APIs, or directly to hosts. PXE, ISO, or API-driven.</p>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-step">
+      <div class="step-name">5. Operate</div>
+      <p>Use Ansible for configuration, compliance, and lifecycle management. Satellite keeps you informed.</p>
+    </div>
+  </div>
+  <div class="takeaway"><strong>Result:</strong> A repeatable, auditable pipeline from image composition through ongoing operation. Each step is a standalone capability, but together they form a robust lifecycle for RHEL-based deployments.</div>
+  <div class="notes"><span class="say">"This is the story Kyle asked about. The image-based approach gives you a 'golden image' that you can version, test, and deploy consistently. Ansible picks up the baton for post-deployment management." </span><br><span class="cue">This is the core answer. I'm keeping it clean and focused on the lifecycle, not getting into every tool's feature list.</span></div>
+</div>
+
+<!-- SLIDE 5: Why it matters -->
+<div class="slide" data-footer="Why it matters">
+  <h3>Benefits of image-based deployment</h3>
+  <h2>Predictable, <span>consistent, and safe</span></h2>
+  <ul>
+    <li><strong>No drift</strong> — every host starts from the same base image, reducing configuration drift.</li>
+    <li><strong>Versioned</strong> — every image build is a versioned artifact you can roll back.</li>
+    <li><strong>Immutable</strong> — apply updates as new images, not in-place patches.</li>
+    <li><strong>Scalable</strong> — deploy hundreds of identical hosts from a single image.</li>
+    <li><strong>Compliance-ready</strong> — bake in security baselines (OpenSCAP, SELinux) at build time.</li>
+  </ul>
+  <div class="takeaway"><strong>Bottom line:</strong> Image-based deployment turns your OS into a product — you know exactly what you're getting, every time. No more "it works on my machine" surprises.</div>
+  <div class="notes"><span class="say">"The big-picture reason to care: image-based deployment makes your OS as predictable and testable as any other product. You build it once, test it, and then deploy it everywhere. That's the value proposition." </span><br><span class="cue">This is the 'why' slide. It connects the technical details to the business value: predictability, safety, and scale.</span></div>
+</div>
+
+<!-- SLIDE 6: Close -->
+<div class="slide" data-footer="">
+  <h1>The full journey — <span>image to operation</span></h1>
+  <p class="subtitle" style="margin-top:2vh;">Red Hat Enterprise Linux · Red Hat Satellite · Red Hat Ansible Automation Platform · Image Builder</p>
+  <p class="muted" style="font-size:1.3vw; margin-top:4vh;">Compose → Customize → Deploy → Operate</p>
+  <div class="notes"><span class="cue">This is the answer to Kyle: a clear, visual lifecycle showing how image-based RHEL deployment works from start to finish, with Satellite and Ansible woven throughout.</span><br><span class="say">"The lifecycle starts with composing a golden image, customizing it, deploying it, and then managing it with Ansible and Satellite. It's a repeatable pipeline, and it's how you get consistency at scale." </span></div>
+</div>
+
+<div class="brandmark">
+  <svg class="rh" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 613 145" role="img" aria-label="Red Hat"><path fill="#e00" d="M127.47,83.49c12.51,0,30.61-2.58,30.61-17.46a14,14,0,0,0-.31-3.42l-7.45-32.36c-1.72-7.12-3.23-10.35-15.73-16.6C124.89,8.69,103.76.5,97.51.5,91.69.5,90,8,83.06,8c-6.68,0-11.64-5.6-17.89-5.6-6,0-9.91,4.09-12.93,12.5,0,0-8.41,23.72-9.49,27.16A6.43,6.43,0,0,0,42.53,44c0,9.22,36.3,39.45,84.94,39.45M160,72.07c1.73,8.19,1.73,9.05,1.73,10.13,0,14-15.74,21.77-36.43,21.77C78.54,104,37.58,76.6,37.58,58.49a18.45,18.45,0,0,1,1.51-7.33C22.27,52,.5,55,.5,74.22c0,31.48,74.59,70.28,133.65,70.28,45.28,0,56.7-20.48,56.7-36.65,0-12.72-11-27.16-30.83-35.78"/><path d="M160,72.07c1.73,8.19,1.73,9.05,1.73,10.13,0,14-15.74,21.77-36.43,21.77C78.54,104,37.58,76.6,37.58,58.49a18.45,18.45,0,0,1,1.51-7.33l3.66-9.06A6.43,6.43,0,0,0,42.53,44c0,9.22,36.3,39.45,84.94,39.45,12.51,0,30.61-2.58,30.61-17.46a14,14,0,0,0-.31-3.42Z"/><path d="M579.74,92.8c0,11.89,7.15,17.67,20.19,17.67a52.11,52.11,0,0,0,11.89-1.68V95a24.84,24.84,0,0,1-7.68,1.16c-5.37,0-7.36-1.68-7.36-6.73V68.3h15.56V54.1H596.78v-18l-17,3.68V54.1H568.49V68.3h11.25Zm-53,.32c0-3.68,3.69-5.47,9.26-5.47a43.12,43.12,0,0,1,10.1,1.26v7.15a21.51,21.51,0,0,1-10.63,2.63c-5.46,0-8.73-2.1-8.73-5.57m5.2,17.56c6,0,10.84-1.26,15.36-4.31v3.37h16.82V74.08c0-13.56-9.14-21-24.39-21-8.52,0-16.94,2-26,6.1l6.1,12.52c6.52-2.74,12-4.42,16.83-4.42,7,0,10.62,2.73,10.62,8.31v2.73a49.53,49.53,0,0,0-12.62-1.58c-14.31,0-22.93,6-22.93,16.73,0,9.78,7.78,17.24,20.19,17.24m-92.44-.94h18.09V80.92h30.29v28.82H506V36.12H487.93V64.41H457.64V36.12H439.55ZM370.62,81.87c0-8,6.31-14.1,14.62-14.1A17.22,17.22,0,0,1,397,72.09V91.54A16.36,16.36,0,0,1,385.24,96c-8.2,0-14.62-6.1-14.62-14.09m26.61,27.87h16.83V32.44l-17,3.68V57.05a28.3,28.3,0,0,0-14.2-3.68c-16.19,0-28.92,12.51-28.92,28.5a28.25,28.25,0,0,0,28.4,28.6,25.12,25.12,0,0,0,14.93-4.83ZM320,67c5.36,0,9.88,3.47,11.67,8.83H308.47C310.15,70.3,314.36,67,320,67M291.33,82c0,16.2,13.25,28.82,30.28,28.82,9.36,0,16.2-2.53,23.25-8.42l-11.26-10c-2.63,2.74-6.52,4.21-11.14,4.21a14.39,14.39,0,0,1-13.68-8.83h39.65V83.55c0-17.67-11.88-30.39-28.08-30.39a28.57,28.57,0,0,0-29,28.81M262,51.58c6,0,9.36,3.78,9.36,8.31S268,68.2,262,68.2H244.11V51.58Zm-36,58.16h18.09V82.92h13.77l13.89,26.82H292l-16.2-29.45a22.27,22.27,0,0,0,13.88-20.72c0-13.25-10.41-23.45-26-23.45H226Z"/></svg>
+</div>
+
+<div class="progress" id="progress"></div>
+<div class="slide-num" id="slideNum"></div>
+
+<script>
+const slides = document.querySelectorAll('.slide');
+let current = 0;
+const total = slides.length;
+let channel;
+try { channel = new BroadcastChannel('image-based-rhel'); }
+catch (_) { channel = { postMessage() {}, onmessage: null }; }  // file:// has no BroadcastChannel; never let it blank the deck
+
+function show(n, fromRemote) {
+  slides[current].classList.remove('active');
+  current = Math.max(0, Math.min(n, total - 1));
+  slides[current].classList.add('active');
+  document.getElementById('progress').style.width = ((current + 1) / total * 100) + '%';
+  document.getElementById('slideNum').textContent = (current + 1) + ' / ' + total;
+  if (!fromRemote) channel.postMessage({ slide: current });
+}
+
+channel.onmessage = e => {
+  if (typeof e.data.slide === 'number') show(e.data.slide, true);
+};
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ') { e.preventDefault(); show(current + 1); }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); show(current - 1); }
+  if (e.key === 'Home') { e.preventDefault(); show(0); }
+  if (e.key === 'End') { e.preventDefault(); show(total - 1); }
+});
+
+let touchStartX = 0;
+document.addEventListener('touchstart', e => { touchStartX = e.changedTouches[0].screenX; });
+document.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].screenX - touchStartX;
+  if (dx < -50) show(current + 1);
+  if (dx > 50) show(current - 1);
+});
+
+const params = new URLSearchParams(window.location.search);
+if (params.get('notes') === '1') document.body.classList.add('show-notes');
+
+window.addEventListener('message', e => {
+  if (e.data && typeof e.data.soloTo === 'number') show(e.data.soloTo, true);
+});
+
+const solo = params.get('solo');
+if (solo !== null) {
+  channel.onmessage = null;
+  show(parseInt(solo, 10) || 0, true);
+} else if (params.get('present') === '1') {
+  buildPresenter();
+} else {
+  show(0);
+}
+
+function pad(n){ return String(n).padStart(2,'0'); }
+function buildPresenter() {
+  document.body.classList.add('present');
+  const pv = document.createElement('div');
+  pv.className = 'pv';
+
+  let items = '';
+  for (let i = 0; i < total; i++) {
+    const t = slides[i].querySelector('h2') || slides[i].querySelector('h1');
+    const title = (t ? t.textContent : 'Slide ' + (i + 1)).replace(/\s+/g, ' ').trim();
+    items += '<li class="pv-item" data-i="' + i + '"><span class="pv-i-num">' + (i + 1) +
+             '</span><span class="pv-i-title">' + title + '</span></li>';
+  }
+
+  pv.innerHTML =
+    '<div class="pv-bar">' +
+      '<span class="pv-title">PRESENTER VIEW · Image-Based RHEL</span>' +
+      '<span class="pv-meta"><span id="pvNum"></span> · <span id="pvClock">0:00</span></span>' +
+    '</div>' +
+    '<div class="pv-main">' +
+      '<div class="pv-queue"><div class="pv-label">QUEUE — click to jump</div><ul id="pvList">' + items + '</ul></div>' +
+      '<div class="pv-notes"><div class="pv-label">Talk Track</div><div id="pvNotes"></div></div>' +
+    '</div>';
+  document.body.appendChild(pv);
+
+  let pcur = 0;
+  const list = document.getElementById('pvList');
+
+  function render() {
+    document.getElementById('pvNum').textContent = (pcur + 1) + ' / ' + total;
+    Array.prototype.forEach.call(list.children, (li, idx) => li.classList.toggle('active', idx === pcur));
+    const cur = list.children[pcur];
+    if (cur) cur.scrollIntoView({ block: 'nearest' });
+    const n = slides[pcur].querySelector('.notes');
+    document.getElementById('pvNotes').innerHTML = n ? n.innerHTML : '<span class="cue">(no notes for this slide)</span>';
+    channel.postMessage({ slide: pcur });
+  }
+
+  list.addEventListener('click', e => {
+    const li = e.target.closest('.pv-item');
+    if (li) { pcur = parseInt(li.dataset.i, 10); render(); }
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === ' ') { e.preventDefault(); pcur = Math.min(pcur + 1, total - 1); render(); }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); pcur = Math.max(pcur - 1, 0); render(); }
+    if (e.key === 'Home') { e.preventDefault(); pcur = 0; render(); }
+    if (e.key === 'End') { e.preventDefault(); pcur = total - 1; render(); }
+  });
+
+  channel.onmessage = e => { if (typeof e.data.slide === 'number') { pcur = e.data.slide; render(); } };
+
+  let t = 0;
+  setInterval(() => { t++; document.getElementById('pvClock').textContent = Math.floor(t/60) + ':' + pad(t%60); }, 1000);
+
+  render();
+}
+</script>
+
+</body>
+</html>
